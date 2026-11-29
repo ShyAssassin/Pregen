@@ -1,8 +1,7 @@
-// FIXME: This sucks fix it!!!!!!!!!!
-
 use log::Level;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
-static mut SINK_ID_COUNTER: usize = usize::MIN + 1;
+static SINK_ID_COUNTER: AtomicUsize = AtomicUsize::new(1);
 pub type SinkCallback = Box<dyn Fn(&log::Record) + Send + Sync>;
 
 pub struct SinkEntry {
@@ -13,20 +12,16 @@ pub struct SinkEntry {
 
 impl SinkEntry {
     pub fn new(level: Level, callback: SinkCallback) -> Self {
-        // Potential race condition :)
-        let sink_id = unsafe {
-            let id = SINK_ID_COUNTER;
-            SINK_ID_COUNTER += 1;
-            id
-        };
+        let sink_id = SINK_ID_COUNTER.fetch_add(1, Ordering::Relaxed);
 
-        return Self {
+        Self {
             id: Some(sink_id),
             callback: callback,
             minimum_level: level,
         }
     }
 
+    #[inline(always)]
     pub fn callback(&self, record: &log::Record) {
         if record.level() <= self.minimum_level {
             (self.callback)(record);
